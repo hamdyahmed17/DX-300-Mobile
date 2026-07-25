@@ -2,16 +2,19 @@ name: Build DX-300 Android APK
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, '**']
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ '**' ]
   workflow_dispatch:
 
 jobs:
-  build-android-ultra-compressed:
-    name: Fast Android APK Build
+  build:
+    name: Build APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: 🛎 Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: 🟢 Setup Node.js 20
@@ -19,60 +22,75 @@ jobs:
         with:
           node-version: '20'
 
-      - name: ⚡ Cache Node Modules
-        uses: actions/cache@v4
-        id: npm-cache
-        with:
-          path: ~/.npm
-          key: ${{ runner.os }}-node-${{ hashFiles('package.json') }}
-          restore-keys: |
-            ${{ runner.os }}-node-
-
-      - name: ☕ Setup Java 17
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
           java-version: '17'
-
-      - name: 🐘 Setup Fast Gradle Cache
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-disabled: false
+          distribution: 'temurin'
+          cache: gradle
 
       - name: 📦 Install Node dependencies
         run: npm install --prefer-offline --no-audit
 
       - name: 🏗 Prebuild Expo Android project
-        run: |
-          npx expo prebuild --platform android --clean --no-install
-          sed -i '/enableBundleCompression/d' android/app/build.gradle || true
+        run: npx expo prebuild --platform android --clean
         env:
           EXPO_NO_TYPESCRIPT_SETUP: 1
 
-      - name: 🔨 Build Release APK
+      - name: Grant Gradle execute permission
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease --parallel --build-cache -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
-        env:
-          GRADLE_OPTS: '-Xmx4g'
 
-      - name: 📦 Compress APK with 7-Zip Ultra LZMA2 Compression
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/**/*.gradle*', 'android/**/gradle-wrapper.properties') }}
+
+      - name: Build Optimized Release APK
         run: |
-          mkdir -p bin_output
-          cp android/app/build/outputs/apk/release/*.apk bin_output/ || true
-          7z a -t7z -m0=lzma2 -mx=9 DX-300-Mobile-UltraCompressed.7z ./bin_output/*.apk
+          cd android
+          ./gradlew assembleRelease --no-daemon
 
-      - name: 📤 Upload Ultra-Compressed 7z Artifact
+      - name: Collect APKs and Compress
+        run: |
+          mkdir -p artifacts
+          TAG="${{ github.ref_name }}"
+          [[ "$TAG" == v* ]] || TAG="dev"
+          
+          # Expo prebuild outputs to android/app/build/outputs/apk/release/app-release.apk
+          cp android/app/build/outputs/apk/release/app-release.apk "DX-300-${TAG}-release.apk"
+          
+          # Create an ultra-compressed 7z of the APK using 7-zip with LZMA2 ultra settings
+          7z a -t7z -m0=lzma2 -mx=9 "artifacts/DX-300-${TAG}-release.7z" "DX-300-${TAG}-release.apk"
+          rm -f "DX-300-${TAG}-release.apk"
+          ls -lh artifacts/
+
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: DX-300-Mobile-APK-UltraCompressed
-          path: DX-300-Mobile-UltraCompressed.7z
+          name: dx300-mobile-apk-${{ github.run_number }}
+          path: artifacts/
+          compression-level: 9
           retention-days: 30
 
-      - name: 📋 Size Summary
-        run: |
-          echo "### 📦 APK Build Summary" >> $GITHUB_STEP_SUMMARY
-          echo "| Artifact File | Description |" >> $GITHUB_STEP_SUMMARY
-          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
-          echo "| DX-300-Mobile-APK-UltraCompressed | Maximum 7z LZMA2 Level 9 Compressed APK |" >> $GITHUB_STEP_SUMMARY
+      # ── Create GitHub Release on version tags ─────────────────────
+      - name: Create Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true
+          body: |
+            ## 📡 DX-300 Mobile Android ${{ github.ref_name }}
+
+            ### Install
+            1. Download `DX-300-*-release.7z`
+            2. Extract the `.apk` file using any file explorer (e.g. ZArchiver or Files app)
+            3. **Settings → Security → Install unknown apps** → allow your browser/Files app
+            4. Open the APK → Install
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
