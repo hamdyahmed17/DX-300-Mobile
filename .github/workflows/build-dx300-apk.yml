@@ -1,4 +1,4 @@
-name: Build DX-300 Android APK
+name: Build DX-300 Android APK (Expo EAS)
 
 on:
   push:
@@ -10,87 +10,32 @@ on:
 
 jobs:
   build:
-    name: Build APK
+    name: Build APK with EAS
     runs-on: ubuntu-latest
+    
+    defaults:
+      run:
+        working-directory: DX-300-mobile
 
     steps:
-      - name: Checkout
+      - name: 🛎 Checkout repository
         uses: actions/checkout@v4
 
       - name: 🟢 Setup Node.js 20
         uses: actions/setup-node@v4
         with:
           node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: DX-300-mobile/package-lock.json
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: 🚀 Setup Expo and EAS
+        uses: expo/expo-github-action@v8
         with:
-          java-version: '17'
-          distribution: 'temurin'
-          cache: gradle
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
 
       - name: 📦 Install Node dependencies
         run: npm install --prefer-offline --no-audit
 
-      - name: 🏗 Prebuild Expo Android project
-        run: npx expo prebuild --platform android --clean
-        env:
-          EXPO_NO_TYPESCRIPT_SETUP: 1
-
-      - name: Grant Gradle execute permission
-        run: |
-          cd android
-          chmod +x gradlew
-
-      - name: Cache Gradle
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('android/**/*.gradle*', 'android/**/gradle-wrapper.properties') }}
-
-      - name: Build Optimized Release APK
-        run: |
-          cd android
-          ./gradlew assembleRelease --no-daemon
-
-      - name: Collect APKs and Compress
-        run: |
-          mkdir -p artifacts
-          TAG="${{ github.ref_name }}"
-          [[ "$TAG" == v* ]] || TAG="dev"
-          
-          # Expo prebuild outputs to android/app/build/outputs/apk/release/app-release.apk
-          cp android/app/build/outputs/apk/release/app-release.apk "DX-300-${TAG}-release.apk"
-          
-          # Create an ultra-compressed 7z of the APK using 7-zip with LZMA2 ultra settings
-          7z a -t7z -m0=lzma2 -mx=9 "artifacts/DX-300-${TAG}-release.7z" "DX-300-${TAG}-release.apk"
-          rm -f "DX-300-${TAG}-release.apk"
-          ls -lh artifacts/
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: dx300-mobile-apk-${{ github.run_number }}
-          path: artifacts/
-          compression-level: 9
-          retention-days: 30
-
-      # ── Create GitHub Release on version tags ─────────────────────
-      - name: Create Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: artifacts/*
-          generate_release_notes: true
-          body: |
-            ## 📡 DX-300 Mobile Android ${{ github.ref_name }}
-
-            ### Install
-            1. Download `DX-300-*-release.7z`
-            2. Extract the `.apk` file using any file explorer (e.g. ZArchiver or Files app)
-            3. **Settings → Security → Install unknown apps** → allow your browser/Files app
-            4. Open the APK → Install
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: 🏗 Build on EAS Cloud
+        run: eas build --platform android --profile preview --non-interactive --wait
