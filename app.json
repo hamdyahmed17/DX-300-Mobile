@@ -38,16 +38,6 @@
         {
           "microphonePermission": false
         }
-      ],
-      [
-        "expo-build-properties",
-        {
-          "android": {
-            "enableShrinkResourcesInReleaseBuilds": true,
-            "enableProguardInReleaseBuilds": true,
-            "extraProguardRules": "-dontwarn **\n-keep class com.shopify.reactnative.skia.** { *; }\n-keep class com.airbnb.android.react.maps.** { *; }"
-          }
-        }
       ]
     ],
     "extra": {

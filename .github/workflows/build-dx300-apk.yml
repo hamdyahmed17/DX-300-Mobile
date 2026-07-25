@@ -7,7 +7,7 @@ on:
 
 jobs:
   build-android-ultra-compressed:
-    name: Ultra-Compressed Android APK Build
+    name: Fast Android APK Build
     runs-on: ubuntu-latest
 
     steps:
@@ -47,14 +47,7 @@ jobs:
         env:
           EXPO_NO_TYPESCRIPT_SETUP: 1
 
-      - name: 🗜 Configure Maximum APK Compression & ABI Splitting
-        run: |
-          cd android
-          sed -i 's/def enableSeparateBuildPerCPUArchitecture = false/def enableSeparateBuildPerCPUArchitecture = true/g' app/build.gradle || true
-          echo "android.enableR8.fullMode=true" >> gradle.properties
-          echo "android.enableResourceOptimizations=true" >> gradle.properties
-
-      - name: 🔨 Build Release APKs with ProGuard & R8 Shrinking
+      - name: 🔨 Build Release APK
         run: |
           cd android
           chmod +x gradlew
@@ -77,8 +70,7 @@ jobs:
 
       - name: 📋 Size Summary
         run: |
-          echo "### 📦 APK Size Reduction Summary" >> $GITHUB_STEP_SUMMARY
-          echo "| Artifact File | Size | Description |" >> $GITHUB_STEP_SUMMARY
-          echo "|---|---|---|" >> $GITHUB_STEP_SUMMARY
-          ls -lh DX-300-Mobile-UltraCompressed.7z | awk '{print "| Ultra 7z Archive | " $5 " | Maximum LZMA2 Level 9 Compression |"}' >> $GITHUB_STEP_SUMMARY
-          ls -lh bin_output/*.apk | awk '{print "| " $9 " | " $5 " | Uncompressed APK |"}' >> $GITHUB_STEP_SUMMARY
+          echo "### 📦 APK Build Summary" >> $GITHUB_STEP_SUMMARY
+          echo "| Artifact File | Description |" >> $GITHUB_STEP_SUMMARY
+          echo "|---|---|" >> $GITHUB_STEP_SUMMARY
+          echo "| DX-300-Mobile-APK-UltraCompressed | Maximum 7z LZMA2 Level 9 Compressed APK |" >> $GITHUB_STEP_SUMMARY
