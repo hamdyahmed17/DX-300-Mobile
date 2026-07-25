@@ -10,7 +10,7 @@ on:
 
 jobs:
   build:
-    name: Build APK with EAS
+    name: Build APK
     runs-on: ubuntu-latest
     
     defaults:
@@ -32,7 +32,7 @@ jobs:
         uses: expo/expo-github-action@v8
         with:
           eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
+          token: lWx2YmVyXJb03ffc9-MVxZGQeedy9hHlspSpZ0Rf
 
       - name: 📦 Install Node dependencies
         run: npm install --prefer-offline --no-audit
