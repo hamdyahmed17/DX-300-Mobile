@@ -43,7 +43,9 @@ jobs:
         run: npm install --prefer-offline --no-audit
 
       - name: 🏗 Prebuild Expo Android project
-        run: npx expo prebuild --platform android --clean
+        run: |
+          npx expo prebuild --platform android --clean --no-install
+          sed -i '/enableBundleCompression/d' android/app/build.gradle || true
         env:
           EXPO_NO_TYPESCRIPT_SETUP: 1
 
