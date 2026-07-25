@@ -1,8 +1,8 @@
-name: Build DX-300 Android APK (Expo EAS)
+name: Build DX-300 Android APK
 
 on:
   push:
-    branches: [main, master, '**']
+    branches: [ '**' ]
     tags: [ 'v*' ]
   pull_request:
     branches: [ '**' ]
@@ -12,30 +12,53 @@ jobs:
   build:
     name: Build APK
     runs-on: ubuntu-latest
-    
-    defaults:
-      run:
-        working-directory: DX-300-mobile
 
     steps:
-      - name: 🛎 Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: 🟢 Setup Node.js 20
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
-          cache: 'npm'
-          cache-dependency-path: DX-300-mobile/package-lock.json
+          node-version: '22'
 
-      - name: 🚀 Setup Expo and EAS
-        uses: expo/expo-github-action@v8
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
-          eas-version: latest
-          token: lWx2YmVyXJb03ffc9-MVxZGQeedy9hHlspSpZ0Rf
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
 
-      - name: 📦 Install Node dependencies
-        run: npm install --prefer-offline --no-audit
+      - name: Install dependencies
+        run: npm install --no-audit
 
-      - name: 🏗 Build on EAS Cloud
-        run: eas build --platform android --profile preview --non-interactive --wait
+      - name: Prebuild Expo Android project
+        run: npx expo prebuild --platform android --clean
+        env:
+          EXPO_NO_TYPESCRIPT_SETUP: 1
+
+      - name: Grant Gradle execute permission
+        run: chmod +x android/gradlew
+
+      - name: Build Optimized Release APK
+        run: |
+          cd android
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Collect APKs and Compress
+        run: |
+          mkdir -p artifacts
+          TAG="${{ github.ref_name }}"
+          [[ "$TAG" == v* ]] || TAG="dev"
+          cp android/app/build/outputs/apk/release/app-release.apk "DX-300-${TAG}-release.apk"
+          7z a -t7z -m0=lzma2 -mx=9 "artifacts/DX-300-${TAG}-release.7z" "DX-300-${TAG}-release.apk"
+          rm -f "DX-300-${TAG}-release.apk"
+          ls -lh artifacts/
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: dx300-apk-${{ github.run_number }}
+          path: artifacts/
+          compression-level: 9
+          retention-days: 30
