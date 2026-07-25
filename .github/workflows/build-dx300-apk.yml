@@ -32,7 +32,9 @@ jobs:
         run: npm install --no-audit
 
       - name: Prebuild Expo Android project
-        run: npx expo prebuild --platform android --clean
+        run: |
+          npx expo prebuild --platform android --clean
+          sed -i '/enableBundleCompression/d' android/app/build.gradle || true
         env:
           EXPO_NO_TYPESCRIPT_SETUP: 1
 
