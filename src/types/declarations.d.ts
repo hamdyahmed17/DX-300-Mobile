@@ -131,17 +131,6 @@ declare module 'expo-av' {
   };
 }
 
-declare module 'react-native-svg' {
-  export const Svg: any;
-  export const Circle: any;
-  export const Line: any;
-  export const Rect: any;
-  export const Path: any;
-  export const G: any;
-  export const Text: any;
-  export default Svg;
-}
-
 declare namespace JSX {
   interface IntrinsicElements {
     [elemName: string]: any;

@@ -1,7 +1,6 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import MapView, { Marker, Polyline, Circle } from 'react-native-maps';
-import Svg, { Circle as SvgCircle, Line, G, Text as SvgText, Rect, Path } from 'react-native-svg';
 import { useTelemetry, Threat } from '../hooks/useTelemetry';
 import { COLORS } from '../utils/colors';
 
@@ -25,7 +24,7 @@ class MapErrorBoundary extends (React.Component as any) {
   }
 }
 
-// Interactive Vector Fallback Map when native MapView is uninitialized/unsupported
+// Interactive Pure React Native Vector Fallback Map (Dependency-Free)
 function TacticalVectorMap({ threats, baseLat, baseLon, selectedId, setSelectedId }: any) {
   const mapSize = 340;
   const center = mapSize / 2;
@@ -34,26 +33,60 @@ function TacticalVectorMap({ threats, baseLat, baseLon, selectedId, setSelectedI
   const severityColor = (t: Threat) =>
     t.severity === 1 ? COLORS.danger : t.severity === 4 ? COLORS.safe : COLORS.warning;
 
+  const ring500Radius = 500 * scale;
+  const ring1000Radius = 1000 * scale;
+
   return (
     <View style={styles.fallbackContainer}>
-      <Svg width={mapSize} height={mapSize} style={{ backgroundColor: '#091322', borderRadius: 8 }}>
+      <View style={{ width: mapSize, height: mapSize, backgroundColor: '#091322', borderRadius: 8, overflow: 'hidden', position: 'relative' }}>
         {/* Tactical Grid Lines */}
-        <Line x1={center} y1={0} x2={center} y2={mapSize} stroke="#1E293B" strokeWidth={1} strokeDasharray="4 4" />
-        <Line x1={0} y1={center} x2={mapSize} y2={center} stroke="#1E293B" strokeWidth={1} strokeDasharray="4 4" />
+        <View style={{ position: 'absolute', top: 0, bottom: 0, left: center - 0.5, width: 1, backgroundColor: '#1E293B' }} />
+        <View style={{ position: 'absolute', left: 0, right: 0, top: center - 0.5, height: 1, backgroundColor: '#1E293B' }} />
 
-        {/* 500m & 1000m Geofence Rings */}
-        <SvgCircle cx={center} cy={center} r={500 * scale} stroke={COLORS.accent} strokeWidth={1} strokeDasharray="4 4" fill="none" opacity={0.6} />
-        <SvgCircle cx={center} cy={center} r={1000 * scale} stroke={COLORS.danger} strokeWidth={1} strokeDasharray="4 4" fill="none" opacity={0.6} />
-        
-        <SvgText x={center + 5} y={center - 500 * scale + 12} fill={COLORS.accent} fontSize={9} fontFamily="monospace">500m GEOFENCE</SvgText>
-        <SvgText x={center + 5} y={center - 1000 * scale + 12} fill={COLORS.danger} fontSize={9} fontFamily="monospace">1000m CRITICAL</SvgText>
+        {/* 500m Geofence Ring */}
+        <View
+          style={{
+            position: 'absolute',
+            left: center - ring500Radius,
+            top: center - ring500Radius,
+            width: ring500Radius * 2,
+            height: ring500Radius * 2,
+            borderRadius: ring500Radius,
+            borderWidth: 1,
+            borderColor: `${COLORS.accent}90`,
+            borderStyle: 'dashed',
+          }}
+        />
 
-        {/* Base Station */}
-        <G x={center} y={center}>
-          <SvgCircle r={8} fill={COLORS.accent} opacity={0.3} />
-          <SvgCircle r={4} fill={COLORS.accent} />
-          <SvgText x={10} y={4} fill={COLORS.accent} fontSize={10} fontWeight="bold" fontFamily="monospace">BASE STATION</SvgText>
-        </G>
+        {/* 1000m Critical Ring */}
+        <View
+          style={{
+            position: 'absolute',
+            left: center - ring1000Radius,
+            top: center - ring1000Radius,
+            width: ring1000Radius * 2,
+            height: ring1000Radius * 2,
+            borderRadius: ring1000Radius,
+            borderWidth: 1,
+            borderColor: `${COLORS.danger}90`,
+            borderStyle: 'dashed',
+          }}
+        />
+
+        <Text style={{ position: 'absolute', left: center + 5, top: center - ring500Radius + 2, color: COLORS.accent, fontSize: 9, fontFamily: 'monospace' }}>
+          500m GEOFENCE
+        </Text>
+        <Text style={{ position: 'absolute', left: center + 5, top: center - ring1000Radius + 2, color: COLORS.danger, fontSize: 9, fontFamily: 'monospace' }}>
+          1000m CRITICAL
+        </Text>
+
+        {/* Base Station Marker */}
+        <View style={{ position: 'absolute', left: center - 6, top: center - 6, width: 12, height: 12, borderRadius: 6, backgroundColor: COLORS.accent, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: '#FFF' }} />
+        </View>
+        <Text style={{ position: 'absolute', left: center + 8, top: center - 6, color: COLORS.accent, fontSize: 9, fontWeight: 'bold', fontFamily: 'monospace' }}>
+          BASE STATION
+        </Text>
 
         {/* Threat Markers */}
         {threats.map((t: Threat) => {
@@ -63,22 +96,50 @@ function TacticalVectorMap({ threats, baseLat, baseLon, selectedId, setSelectedI
           const y = center - dLat * scale;
           const color = severityColor(t);
           const isSel = t.id === selectedId;
+          const dotSize = isSel ? 14 : 10;
 
           return (
-            <G key={t.id} x={x} y={y} onPress={() => setSelectedId(t.id)}>
-              {/* Uncertainty circle */}
-              {t.is_estimated && (
-                <SvgCircle r={(t.uncertainty || 70) * scale} stroke={COLORS.highlight} strokeWidth={1} strokeDasharray="2 2" fill={COLORS.highlight} fillOpacity={0.1} />
-              )}
-              {/* Target Dot */}
-              <SvgCircle r={isSel ? 9 : 6} fill={color} stroke={isSel ? COLORS.textwhite : 'none'} strokeWidth={2} />
-              <SvgText x={12} y={3} fill={COLORS.textwhite} fontSize={10} fontWeight="bold" fontFamily="monospace">
+            <TouchableOpacity
+              key={t.id}
+              onPress={() => setSelectedId(t.id)}
+              style={{
+                position: 'absolute',
+                left: x - dotSize / 2,
+                top: y - dotSize / 2,
+                flexDirection: 'row',
+                alignItems: 'center',
+                zIndex: isSel ? 20 : 10,
+              }}
+            >
+              <View
+                style={{
+                  width: dotSize,
+                  height: dotSize,
+                  borderRadius: dotSize / 2,
+                  backgroundColor: color,
+                  borderWidth: isSel ? 2 : 1,
+                  borderColor: isSel ? '#FFFFFF' : 'rgba(0,0,0,0.5)',
+                }}
+              />
+              <Text
+                style={{
+                  marginLeft: 4,
+                  color: COLORS.textwhite,
+                  fontSize: 9,
+                  fontWeight: 'bold',
+                  fontFamily: 'monospace',
+                  backgroundColor: 'rgba(6,11,20,0.7)',
+                  paddingHorizontal: 3,
+                  borderRadius: 2,
+                }}
+                numberOfLines={1}
+              >
                 {t.id.slice(0, 10)} ({Math.round(t.distance)}m)
-              </SvgText>
-            </G>
+              </Text>
+            </TouchableOpacity>
           );
         })}
-      </Svg>
+      </View>
       <Text style={styles.fallbackNotice}>📡 Tactical Vector Map (Crash-Safe Mode Active)</Text>
     </View>
   );
