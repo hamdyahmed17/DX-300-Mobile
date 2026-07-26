@@ -22,6 +22,11 @@
         "backgroundColor": "#060B14"
       },
       "package": "com.iris.dx300",
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyDEFAULT_PLACEHOLDER_KEY_DX300"
+        }
+      },
       "permissions": [
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
