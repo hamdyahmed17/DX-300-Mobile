@@ -103,6 +103,7 @@ declare module 'react-native-maps' {
   export const Marker: any;
   export const Polyline: any;
   export const Circle: any;
+  export const UrlTile: any;
   export const PROVIDER_GOOGLE: any;
   const MapView: any;
   export default MapView;
