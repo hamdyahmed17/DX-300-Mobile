@@ -6,6 +6,12 @@ declare module 'react' {
   export type ComponentType<P = any> = any;
   export type Fragment = any;
   export const Fragment: any;
+  export class Component<P = any, S = any> {
+    props: P;
+    state: S;
+    setState(state: any): void;
+    render(): any;
+  }
   export function useState<T>(init: T | (() => T)): [T, (val: T | ((prev: T) => T)) => void];
   export function useEffect(effect: () => any, deps?: any[]): void;
   export function useRef<T = any>(init?: T): { current: T };
@@ -123,6 +129,17 @@ declare module 'expo-av' {
       createAsync: (source: any, initialStatus?: any) => Promise<{ sound: { unloadAsync: () => Promise<void> } }>;
     };
   };
+}
+
+declare module 'react-native-svg' {
+  export const Svg: any;
+  export const Circle: any;
+  export const Line: any;
+  export const Rect: any;
+  export const Path: any;
+  export const G: any;
+  export const Text: any;
+  export default Svg;
 }
 
 declare namespace JSX {

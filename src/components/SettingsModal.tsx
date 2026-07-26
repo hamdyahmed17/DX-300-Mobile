@@ -6,13 +6,15 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { postSettings } from '../api/http';
 import { getServerUrl, setServerUrl } from '../api/http';
+import { useTelemetry } from '../hooks/useTelemetry';
 import { COLORS } from '../utils/colors';
 
 interface Props { visible: boolean; onClose: () => void; onToast?: (msg: string, type?: string) => void; }
 
-type Tab = 'server' | 'wifi' | 'odid' | 'ble' | 'lora' | 'nrf24' | 'security' | 'about';
+type Tab = 'mode' | 'server' | 'wifi' | 'odid' | 'ble' | 'lora' | 'nrf24' | 'security' | 'about';
 
 const TABS: { id: Tab; icon: string; label: string }[] = [
+  { id: 'mode', icon: '🎮', label: 'Data Mode' },
   { id: 'server', icon: '🌐', label: 'Server' },
   { id: 'wifi', icon: '📶', label: 'Wi-Fi' },
   { id: 'odid', icon: '📡', label: 'OpenDroneID' },
@@ -24,7 +26,8 @@ const TABS: { id: Tab; icon: string; label: string }[] = [
 ];
 
 export default function SettingsModal({ visible, onClose, onToast }: Props) {
-  const [tab, setTab] = useState<Tab>('server');
+  const { telemetryMode, setTelemetryMode } = useTelemetry();
+  const [tab, setTab] = useState<Tab>('mode');
   const [serverUrl, setServerUrlState] = useState('http://192.168.1.100:8000');
   const [wifiMode, setWifiMode] = useState('NONE');
   const [wifiSsid, setWifiSsid] = useState('');
@@ -65,6 +68,30 @@ export default function SettingsModal({ visible, onClose, onToast }: Props) {
 
   const renderTabContent = () => {
     switch (tab) {
+      case 'mode':
+        return (
+          <View style={styles.tabContent}>
+            <Text style={styles.label}>Telemetry Data Source Mode</Text>
+            {[
+              { id: 'demo', title: '🎮 Demo / Simulation Mode', desc: 'Simulates live tactical drone telemetry, moving map markers, RF spectrum, and ODID data on device.' },
+              { id: 'real', title: '🟢 Real Hardware Mode', desc: 'Connects to live physical ESP32 sensor hardware and Python backend server via WebSocket / REST API.' }
+            ].map((m) => (
+              <TouchableOpacity
+                key={m.id}
+                onPress={() => setTelemetryMode(m.id as any)}
+                style={[styles.radioItem, telemetryMode === m.id && styles.radioItemActive]}
+              >
+                <View style={[styles.radioCircle, telemetryMode === m.id && { borderColor: COLORS.accent }]}>
+                  {telemetryMode === m.id && <View style={styles.radioFill} />}
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={[styles.radioText, { fontWeight: 'bold' }]}>{m.title}</Text>
+                  <Text style={styles.hint}>{m.desc}</Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+        );
       case 'server':
         return (
           <View style={styles.tabContent}>

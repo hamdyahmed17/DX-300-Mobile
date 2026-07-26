@@ -32,9 +32,13 @@ export type Threat = {
   uncertainty?: number;
 };
 
+export type TelemetryMode = 'real' | 'demo';
+
 export type LogEntry = { id: number; time: string; msg: string; cat: string };
 
 type TelemetryContextValue = {
+  telemetryMode: TelemetryMode;
+  setTelemetryMode: (mode: TelemetryMode) => void;
   connStatus: 'connected' | 'disconnected' | 'hardware_offline';
   threats: Threat[];
   spectrumData: number[];
@@ -54,8 +58,9 @@ type TelemetryContextValue = {
 
 const TelemetryContext = createContext<TelemetryContextValue>({} as any);
 
-export function TelemetryProvider({ children }: { children: React.ReactNode }) {
-  const [connStatus, setConnStatus] = useState<'connected' | 'disconnected' | 'hardware_offline'>('disconnected');
+export function TelemetryProvider({ children }: { children: any }) {
+  const [telemetryMode, setTelemetryModeRaw] = useState<TelemetryMode>('demo');
+  const [connStatus, setConnStatus] = useState<'connected' | 'disconnected' | 'hardware_offline'>('connected');
   const [rawDrones, setRawDrones] = useState<Record<string, any>>({});
   const [bleDevices, setBleDevices] = useState<any[]>([]);
   const [loraPackets, setLoraPackets] = useState<any[]>([]);
@@ -65,6 +70,21 @@ export function TelemetryProvider({ children }: { children: React.ReactNode }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [targetState, setTargetStateRaw] = useState<Record<string, 'whitelist' | 'blacklist'>>({});
   const [logs, setLogs] = useState<LogEntry[]>([]);
+  const demoTickRef = useRef(0);
+
+  const setTelemetryMode = useCallback((mode: TelemetryMode) => {
+    setTelemetryModeRaw(mode);
+    AsyncStorage.setItem('telemetry_mode', mode).catch(() => {});
+  }, []);
+
+  // Load saved telemetry mode
+  useEffect(() => {
+    AsyncStorage.getItem('telemetry_mode').then((val) => {
+      if (val === 'real' || val === 'demo') {
+        setTelemetryModeRaw(val);
+      }
+    }).catch(() => {});
+  }, []);
 
   const addLog = useCallback((msg: string, cat = 'SYS') => {
     const time = new Date().toLocaleTimeString();
@@ -104,8 +124,10 @@ export function TelemetryProvider({ children }: { children: React.ReactNode }) {
     })();
   }, [addLog]);
 
-  // WebSocket
+  // WebSocket & HTTP polling for REAL mode
   useEffect(() => {
+    if (telemetryMode !== 'real') return;
+
     connectWebSocket();
     const removeTelemetry = addTelemetryListener((data) => {
       if (data.drones) setRawDrones(data.drones);
@@ -114,15 +136,7 @@ export function TelemetryProvider({ children }: { children: React.ReactNode }) {
       if (data.spectrum) setSpectrumData(data.spectrum);
     });
     const removeStatus = addStatusListener(setConnStatus);
-    return () => {
-      removeTelemetry();
-      removeStatus();
-      disconnectWebSocket();
-    };
-  }, []);
 
-  // HTTP fallback polling
-  useEffect(() => {
     const poll = async () => {
       try {
         const [d, b, l, s] = await Promise.all([
@@ -133,12 +147,107 @@ export function TelemetryProvider({ children }: { children: React.ReactNode }) {
         if (l?.packets) setLoraPackets(l.packets);
         if (s?.data) setSpectrumData(s.data);
         setConnStatus('connected');
-      } catch (_) {}
+      } catch (_) {
+        setConnStatus('disconnected');
+      }
     };
     poll();
     const interval = setInterval(poll, 2000);
+
+    return () => {
+      removeTelemetry();
+      removeStatus();
+      disconnectWebSocket();
+      clearInterval(interval);
+    };
+  }, [telemetryMode]);
+
+  // Demo telemetry simulator for DEMO mode
+  useEffect(() => {
+    if (telemetryMode !== 'demo') return;
+
+    setConnStatus('connected');
+    addLog('🎮 DEMO Telemetry Mode initialized', 'SYS');
+
+    const updateDemoData = () => {
+      demoTickRef.current += 1;
+      const t = demoTickRef.current * 0.1;
+      const [bLat, bLon] = userLocation;
+
+      // Simulated ODID drones
+      const djiLat = bLat + Math.sin(t * 0.4) * 0.0035;
+      const djiLon = bLon + Math.cos(t * 0.4) * 0.0035;
+
+      const demoDrones: Record<string, any> = {
+        'DEMO-DJI-MAVIC3': {
+          uas_id: 'DJI-M3E-88219',
+          drone: {
+            lat: djiLat,
+            lon: djiLon,
+            alt_geo: 85 + Math.sin(t) * 10,
+            speed_h: 14.2,
+            dir: ((t * 20) % 360),
+          },
+          ai_analysis: {
+            ai_threat_class: 'Military Recon (High Risk)',
+            predicted_points: {
+              '10s': { lat: djiLat + Math.sin(t * 0.4 + 0.1) * 0.0005, lon: djiLon + Math.cos(t * 0.4 + 0.1) * 0.0005 },
+              '30s': { lat: djiLat + Math.sin(t * 0.4 + 0.3) * 0.0015, lon: djiLon + Math.cos(t * 0.4 + 0.3) * 0.0015 },
+              '60s': { lat: djiLat + Math.sin(t * 0.4 + 0.6) * 0.0030, lon: djiLon + Math.cos(t * 0.4 + 0.6) * 0.0030 },
+            },
+          },
+        },
+      };
+
+      // Simulated LoRa telemetry drone
+      const loraLat = bLat + Math.cos(t * 0.3) * 0.0055;
+      const loraLon = bLon + Math.sin(t * 0.3) * 0.0055;
+      const demoLora = [
+        {
+          lat: loraLat,
+          lon: loraLon,
+          rssi: -72,
+          ai_analysis: {
+            ai_threat_class: 'Custom LoRa Telemetry Drone',
+          },
+        },
+      ];
+
+      // Simulated BLE drone
+      const bleLat = bLat + Math.sin(t * 0.5) * 0.0018;
+      const bleLon = bLon + Math.cos(t * 0.5) * 0.0018;
+      const demoBle = [
+        {
+          mac: 'A4:C1:38:91:00:DF',
+          name: 'Skydio X2 Recon',
+          brand: 'Skydio',
+          lat: bleLat,
+          lon: bleLon,
+          rssi: -62,
+          ai_analysis: {
+            ai_threat_class: 'Autonomous Drone',
+          },
+        },
+      ];
+
+      // Dynamic spectrum wave simulation (64 FFT bins)
+      const spec = Array.from({ length: 64 }, (_, i) => {
+        const base = -95 + Math.random() * 8;
+        const peak1 = 35 * Math.exp(-Math.pow((i - 20 - Math.sin(t) * 5), 2) / 6);
+        const peak2 = 45 * Math.exp(-Math.pow((i - 45 - Math.cos(t) * 8), 2) / 8);
+        return Math.round(base + peak1 + peak2);
+      });
+
+      setRawDrones(demoDrones);
+      setLoraPackets(demoLora);
+      setBleDevices(demoBle);
+      setSpectrumData(spec);
+    };
+
+    updateDemoData();
+    const interval = setInterval(updateDemoData, 1000);
     return () => clearInterval(interval);
-  }, []);
+  }, [telemetryMode, userLocation, addLog]);
 
   // Build unified threats list
   const [threats, setThreats] = useState<Threat[]>([]);
@@ -216,6 +325,7 @@ export function TelemetryProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <TelemetryContext.Provider value={{
+      telemetryMode, setTelemetryMode,
       connStatus, threats, spectrumData, userLocation, geofenceRadius,
       selectedId, setSelectedId, targetState, setTargetState,
       logs, addLog, clearLogs, rawDrones, bleDevices, loraPackets,

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Modal, View, Text, StyleSheet, TouchableOpacity, ScrollView,
 } from 'react-native';
-import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
+import MapView, { Marker, Polyline } from 'react-native-maps';
 import { useTelemetry } from '../hooks/useTelemetry';
 import { getHistory, getHistoricalDrones } from '../api/http';
 import { COLORS } from '../utils/colors';
@@ -104,7 +104,6 @@ export default function ReplayModal({ visible, onClose }: Props) {
             <MapView
               ref={mapRef}
               style={StyleSheet.absoluteFillObject}
-              provider={PROVIDER_GOOGLE}
               initialRegion={{ latitude: 30.987, longitude: 31.206, latitudeDelta: 0.05, longitudeDelta: 0.05 }}
             >
               {trackCoords.length > 1 && (
